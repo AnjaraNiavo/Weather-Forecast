@@ -63,31 +63,20 @@ export default function Sidebar ({data,onSearch}){
                         <p className = "text-2xl font-light">{data.rain_probability}%</p>
                     </div>
 
-                    {/* Niveaux */}
-
-                    <div className='flex justify-between text-xs leading-relaxed'>
-                        <div>
-                            <p className="mb-1">Sûr</p>
-                            <p>0.00% - 0.9%</p>
-                            <p>0.9% - 11%</p>
-                        </div>  
-                        <div>
-                            <p className="mb-1">Dangereux</p>
-                            <p>12% - 38%</p>
-                            <p>39% - 90%</p>
-                        </div>
-                    </div>
+                
 
                     {/* Mini courbe */}
-                    <div className = "rounded-2xl border-white/30 p-4">
-                        <p className = "text-xl text-amber-300">{c.current_temp}°C</p>
-                        <svg viewBox = "0 0 200 70" className = "w-full" role = "img" aria-label="Température prévues">
-
-                            <polyline points= {buildPoints(data.forecast.temperature)} fill='none' stroke = "#e8c27a" strokeWidth="2"/>
-                        </svg>
+                    <div className="rounded-2xl p-4">
+                            <p className="mb-2 text-xs text-white/80">
+                                Température  5 prochaines heures
+                            </p>
+                            <p className="text-xl text-amber-300">{c.current_temp}°C</p>
+                            <svg viewBox="0 0 200 70" className="w-full" role="img" aria-label="Températures prévues sur les 5 prochaines heures">
+                                <polyline points={buildPoints(data.forecast.temperature)} fill="none" stroke="#e8c27a" strokeWidth="2" />
+                            </svg>
                     </div>
 
-                    {/*Texte en bas */}
+                                        {/*Texte en bas */}
                     <div className = "mt-auto">
                         <p className = "mb-2 text-base">
                             {c.city}

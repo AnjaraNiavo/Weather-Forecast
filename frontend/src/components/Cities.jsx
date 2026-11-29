@@ -1,4 +1,5 @@
 
+
 //Relie les points par des courbes douces
 
 function smoothPath(points){

@@ -11,6 +11,7 @@ from rest_framework.response import Response
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import LabelEncoder
+from concurrent.futures import ThreadPoolExecutor
 
 # Clé : mets-la dans une variable d'environnement (OPENWEATHER_API_KEY)
 API_KEY = os.environ.get('OPENWEATHER_API_KEY', '')
@@ -82,38 +83,57 @@ def get_current_weather(city):
         'wind_deg': d['wind'].get('deg', 0),
     }
 
+def get_day_range(lat,lon):
+     # Min et Max des 24 procahines heure
+     try: 
+         r = requests.get(f"{BASE_URL}forecast", params= {
+             'lat':lat,'lon':lon, 'cnt': 8,
+             'appid': API_KEY,'units':'metric'
+         },timeout= 10)
 
-def get_nearby_weather(lat , lon, n = 7):
-    ## Météo des villes malagasy proche d'un point
+     except requests.RequestException:
+         return None
 
-    key = (round(lat,1), round(lon,1))
+     if r.status_code != 200:
+         return None
+
+     temps = [e['main']['temp'] for e in r.json().get('list',[])]
+
+     if not temps:
+         return None
+
+     return round(min(temps)), round(max(temps))
+
+def get_nearby_weather(lat, lon, n=7):
+    """Météo des villes malgaches proches d'un point ."""
+    key = (round(lat, 1), round(lon, 1))
     hit = _nearby_cache.get(key)
-    
     if hit and time.time() - hit['time'] < 600:
         return hit['data']
+
     try:
-        r = requests.get(f"{BASE_URL}find", params={'lat': lat, 'lon': lon, 'cnt': n, 'appid': API_KEY, 'units': 'metric'}, timeout=10)
-
+        r = requests.get(f"{BASE_URL}find", params={
+            'lat': lat, 'lon': lon, 'cnt': 30,
+            'appid': API_KEY, 'units': 'metric'}, timeout=10)
     except requests.RequestException:
-        return  []
-
+        return []
     if r.status_code != 200:
         return []
 
+    selected = [c for c in r.json().get('list', [])
+                if c.get('sys', {}).get('country') == 'MG'][:n]
+
+    with ThreadPoolExecutor(max_workers=7) as ex:
+        ranges = list(ex.map(
+            lambda c: get_day_range(c['coord']['lat'], c['coord']['lon']),
+            selected))
+
     out = []
-
-    for c in r.json().get('list',[]) :
-        if c.get('sys', {}).get('country') != 'MG':
-            continue
-        out.append({
-            'name':c['name'],
-            'temp':round(c['main']['temp']),
-            'high':round(c['main']['temp_max']),
-            'low':round(c['main']['temp_min']),
-        })   
-
-        if len(out) == n:
-            break
+    for c, rng in zip(selected, ranges):
+        low, high = rng if rng else (round(c['main']['temp_min']),
+                                     round(c['main']['temp_max']))
+        out.append({'name': c['name'], 'temp': round(c['main']['temp']),
+                    'high': high, 'low': low})
 
     _nearby_cache[key] = {'time': time.time(), 'data': out}
     return out
@@ -159,6 +179,10 @@ def forecast(request):
     if 'error' in w:
         return Response({'error': w['error'], 'status': w['status']},
                         status=w['status'])
+
+    rng = get_day_range(w['lat'], w['lon'])
+    if rng:
+        w['temp_min'], w['temp_max'] = rng
 
     m = load_models()
     compass = COMPASS[int((w['wind_deg'] % 360) / 22.5 + 0.5) % 16]
