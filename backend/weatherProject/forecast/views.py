@@ -1,0 +1,202 @@
+import os
+import time
+import requests
+import numpy as np
+import pandas as pd
+import pytz
+from datetime import datetime, timedelta
+from django.conf import settings
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
+from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import LabelEncoder
+
+# Clé : mets-la dans une variable d'environnement (OPENWEATHER_API_KEY)
+API_KEY = os.environ.get('OPENWEATHER_API_KEY', '')
+BASE_URL = 'https://api.openweathermap.org/data/2.5/'
+# Adapte ce chemin à l'endroit réel de ton fichier CSV
+CSV_PATH = os.path.join(settings.BASE_DIR)
+TIMEZONE = pytz.timezone('Indian/Antananarivo')
+
+COMPASS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
+           "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
+
+
+
+# Caches : modèles entraînés UNE fois, villes rafraîchies toutes les 10 min
+_cache = {}
+_nearby_cache = {}
+
+
+# ---------- Titre selon la météo (code OpenWeatherMap) ----------
+def weather_title(code):
+    if 200 <= code < 300:
+        return 'Storm with Heavy Rain'
+    if 300 <= code < 400:
+        return 'Light Drizzle'
+    if code in (502, 503, 504):
+        return 'Heavy Rain'
+    if 500 <= code < 600:
+        return 'Rain'
+    if 600 <= code < 700:
+        return 'Snow'
+    if 700 <= code < 800:
+        return 'Foggy Morning'
+    if code == 800:
+        return 'Clear Sky'
+    if code in (801, 802):
+        return 'Few Clouds'
+    return 'Cloudy'
+
+
+# ---------- OpenWeatherMap ----------
+def get_current_weather(city):
+    if ',' not in city:
+        city = f"{city},MG"
+
+    try:
+
+        r = requests.get(f"{BASE_URL}weather", params={'q': city, 'appid': API_KEY, 'units': 'metric'}, timeout=10)
+
+    except requests.RequestException:
+        return {'error':'Service météo indisponible','status': 500}
+
+    if r.status_code != 200:
+       return {'error': r.json().get('message', 'Erreur API'), 'status': r.status_code}
+
+    d = r.json()
+
+    return {
+         'city': d['name'], 'country': d['sys']['country'],
+        'lat': d['coord']['lat'], 'lon': d['coord']['lon'],
+        'current_temp': round(d['main']['temp']),
+        'feels_like': round(d['main']['feels_like']),
+        'temp_min': round(d['main']['temp_min']),
+        'temp_max': round(d['main']['temp_max']),
+        'humidity': d['main']['humidity'],
+        'pressure': d['main']['pressure'],
+        'description': d['weather'][0]['description'],
+        'weather_code': d['weather'][0]['id'],
+        'wind_speed': d['wind'].get('speed', 0),
+        'wind_deg': d['wind'].get('deg', 0),
+    }
+
+
+def get_nearby_weather(lat , lon, n = 7):
+    ## Météo des villes malagasy proche d'un point
+
+    key = (round(lat,1), round(lon,1))
+    hit = _nearby_cache.get(key)
+    
+    if hit and time.time() - hit['time'] < 600:
+        return hit['data']
+    try:
+        r = requests.get(f"{BASE_URL}find", params={'lat': lat, 'lon': lon, 'cnt': n, 'appid': API_KEY, 'units': 'metric'}, timeout=10)
+
+    except requests.RequestException:
+        return  []
+
+    if r.status_code != 200:
+        return []
+
+    out = []
+
+    for c in r.json().get('list',[]) :
+        if c.get('sys', {}).get('country') != 'MG':
+            continue
+        out.append({
+            'name':c['name'],
+            'temp':round(c['main']['temp']),
+            'high':round(c['main']['temp_max']),
+            'low':round(c['main']['temp_min']),
+        })   
+
+        if len(out) == n:
+            break
+
+    _nearby_cache[key] = {'time': time.time(), 'data': out}
+    return out
+
+# ---------- Modèles ----------
+def load_models():
+    if _cache:
+        return _cache
+    df = pd.read_csv(CSV_PATH).dropna().drop_duplicates()
+
+    le = LabelEncoder()
+    df['WindGustDir'] = le.fit_transform(df['WindGustDir'])
+    df['RainTomorrow'] = LabelEncoder().fit_transform(df['RainTomorrow'])
+
+    features = ['MinTemp', 'MaxTemp', 'WindGustDir', 'WindGustSpeed',
+                'Humidity', 'Pressure', 'Temp']
+    X, y = df[features], df['RainTomorrow']
+    Xtr, _, ytr, _ = train_test_split(X, y, test_size=0.2, random_state=42)
+    rain = RandomForestClassifier(n_estimators=100, random_state=42).fit(Xtr, ytr)
+
+    def reg(col):
+        Xr = df[col].values[:-1].reshape(-1, 1)
+        yr = df[col].values[1:]
+        return RandomForestRegressor(n_estimators=100, random_state=42).fit(Xr, yr)
+
+    _cache.update(rain=rain, le=le, temp=reg('Temp'), hum=reg('Humidity'))
+    return _cache
+
+
+def predict_future(model, start, n=5):
+    out, cur = [], start
+    for _ in range(n):
+        cur = model.predict(np.array([[cur]]))[0]
+        out.append(round(float(cur), 1))
+    return out
+
+
+# ---------- Vue API ----------
+@api_view(['GET'])
+def forecast(request):
+    city = request.GET.get('city', 'Antsirabe')
+    w = get_current_weather(city)
+    if 'error' in w:
+        return Response({'error': w['error'], 'status': w['status']},
+                        status=w['status'])
+
+    m = load_models()
+    compass = COMPASS[int((w['wind_deg'] % 360) / 22.5 + 0.5) % 16]
+    try:
+        dir_enc = int(m['le'].transform([compass])[0])
+    except ValueError:
+        dir_enc = -1
+
+    row = pd.DataFrame([{
+        'MinTemp': w['temp_min'], 'MaxTemp': w['temp_max'],
+        'WindGustDir': dir_enc, 'WindGustSpeed': w['wind_speed'],
+        'Humidity': w['humidity'], 'Pressure': w['pressure'],
+        'Temp': w['current_temp']}])
+    rain = bool(m['rain'].predict(row)[0])
+
+    # Probabilité de pluie en % (classe 1 = pluie demain)
+    proba = m['rain'].predict_proba(row)[0]
+    rain_probability = round(float(proba[1]) * 100, 1) if len(proba) > 1 else 0.0
+
+    now = datetime.now(TIMEZONE)
+    start = now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    times = [(start + timedelta(hours=i)).strftime('%H:00') for i in range(5)]
+
+    return Response({
+        'title': weather_title(w['weather_code']),
+        'date': now.isoformat(),
+        'current': {
+            **w,
+            'wind_direction': compass,
+            'wind_kmh': round(w['wind_speed'] * 3.6, 1),
+            'temp_range': round((w['temp_max'] - w['temp_min']) / 2),
+        },
+        'rain_prediction': rain,
+        'rain_probability': rain_probability,
+        'forecast': {
+            'times': times,
+            'temperature': predict_future(m['temp'], w['current_temp']),
+            'humidity': predict_future(m['hum'], w['humidity']),
+        },
+        'cities': get_nearby_weather(w['lat'], w['lon']),
+    })
