@@ -12,6 +12,7 @@ from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import LabelEncoder
 from concurrent.futures import ThreadPoolExecutor
+from collections import Counter
 
 # Clé : mets-la dans une variable d'environnement (OPENWEATHER_API_KEY)
 API_KEY = os.environ.get('OPENWEATHER_API_KEY', '')
@@ -19,9 +20,78 @@ BASE_URL = 'https://api.openweathermap.org/data/2.5/'
 # Adapte ce chemin à l'endroit réel de ton fichier CSV
 CSV_PATH = os.path.join(settings.BASE_DIR)
 TIMEZONE = pytz.timezone('Indian/Antananarivo')
+OPEN_METEO = 'https://api.open-meteo.com/v1/forecast'
 
 COMPASS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
            "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
+
+JOURS = ['Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.', 'Dim.']
+
+def wmo_to_owm(code):
+    """Convertit les codes météo Open-Meteo vers ceux d'OpenWeatherMap
+    (pour que les icônes de React continuent de marcher)."""
+    if code == 0:
+        return 800
+    if code in (1, 2):
+        return 801
+    if code == 3:
+        return 804
+    if code in (45, 48):
+        return 741
+    if 51 <= code <= 57:
+        return 300
+    if 61 <= code <= 67 or 80 <= code <= 82:
+        return 500
+    if 71 <= code <= 77 or code in (85, 86):
+        return 600
+    if code >= 95:
+        return 200
+    return 804
+
+def get_forecast_details(lat,lon):
+    try:
+        r = requests.get(OPEN_METEO, params={
+            'latitude': lat, 'longitude': lon,
+            'hourly': 'temperature_2m,relative_humidity_2m,'
+                      'precipitation_probability,wind_speed_10m',
+            'daily': 'weather_code,temperature_2m_max,temperature_2m_min',
+            'timezone': 'Indian/Antananarivo',
+            'forecast_days': 8}, timeout=10)
+    except requests.RequestException as e:
+        print('FORECAST EXCEPTION', e)
+        return None
+    if r.status_code != 200:
+        print('FORECAST ERREUR', r.status_code, r.text[:200])
+        return None
+
+    j = r.json()
+    h, d = j['hourly'], j['daily']
+    i = datetime.now(TIMEZONE).hour  # l'index 0 = aujourd'hui à 00 h
+
+    hourly = []
+    for k in range(1, 8):
+        idx = i + 3 * k
+        hourly.append({
+            'label': f"{h['time'][idx][11:13]} h",
+            'temp': round(h['temperature_2m'][idx]),
+            'rain': round(h['precipitation_probability'][idx] or 0),
+            'wind': round(h['wind_speed_10m'][idx]),
+            'humidity': round(h['relative_humidity_2m'][idx]),
+        })
+
+    daily = []
+    for k in range(len(d['time'])):
+        date = datetime.strptime(d['time'][k], '%Y-%m-%d')
+        daily.append({
+            'day': JOURS[date.weekday()],
+            'high': round(d['temperature_2m_max'][k]),
+            'low': round(d['temperature_2m_min'][k]),
+            'code': wmo_to_owm(d['weather_code'][k]),
+        })
+
+    temps24 = h['temperature_2m'][i:i + 24]
+    return {'hourly': hourly, 'daily': daily,
+            'range': (round(min(temps24)), round(max(temps24)))}
 
 
 
@@ -84,25 +154,32 @@ def get_current_weather(city):
     }
 
 def get_day_range(lat,lon):
-     # Min et Max des 24 procahines heure
-     try: 
-         r = requests.get(f"{BASE_URL}forecast", params= {
-             'lat':lat,'lon':lon, 'cnt': 8,
-             'appid': API_KEY,'units':'metric'
-         },timeout= 10)
+    """Min et max des 24 prochaines heures."""
+    try:
+        r = requests.get(OPEN_METEO, params={
+            'latitude': lat, 'longitude': lon,
+            'hourly': 'temperature_2m', 'forecast_days': 2,
+            'timezone': 'Indian/Antananarivo'}, timeout=10)
+    except requests.RequestException:
+        return None
+    if r.status_code != 200:
+        return None
+    temps = r.json()['hourly']['temperature_2m']
+    h = datetime.now(TIMEZONE).hour
+    window = [t for t in temps[h:h + 24] if t is not None]
+    if not window:
+        return None
+    return round(min(window)), round(max(window))
 
-     except requests.RequestException:
+    if r.status_code != 200:
          return None
 
-     if r.status_code != 200:
+    temps = [e['main']['temp'] for e in r.json().get('list',[])]
+
+    if not temps:
          return None
 
-     temps = [e['main']['temp'] for e in r.json().get('list',[])]
-
-     if not temps:
-         return None
-
-     return round(min(temps)), round(max(temps))
+    return round(min(temps)), round(max(temps))
 
 def get_nearby_weather(lat, lon, n=7):
     """Météo des villes malgaches proches d'un point ."""
@@ -180,9 +257,16 @@ def forecast(request):
         return Response({'error': w['error'], 'status': w['status']},
                         status=w['status'])
 
-    rng = get_day_range(w['lat'], w['lon'])
-    if rng:
-        w['temp_min'], w['temp_max'] = rng
+    details = get_forecast_details(w['lat'],w['lon'])
+    hourly,daily = [] , []
+
+    if details:
+        w['temp_min'], w['temp_max'] = details['range']
+        hourly = [{'label': 'Maintenant', 'temp': w['current_temp'],
+                   'rain': details['hourly'][0]['rain'],
+                   'wind': round(w['wind_speed'] * 3.6),
+                   'humidity': w['humidity']}] + details['hourly']
+        daily = details['daily']
 
     m = load_models()
     compass = COMPASS[int((w['wind_deg'] % 360) / 22.5 + 0.5) % 16]
@@ -222,5 +306,6 @@ def forecast(request):
             'temperature': predict_future(m['temp'], w['current_temp']),
             'humidity': predict_future(m['hum'], w['humidity']),
         },
+         'details': {'hourly': hourly, 'daily': daily},
         'cities': get_nearby_weather(w['lat'], w['lon']),
     })

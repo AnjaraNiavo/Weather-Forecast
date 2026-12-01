@@ -37,14 +37,7 @@ export default function App() {
         backgroundImage: `linear-gradient(rgba(18,19,21,.45), rgba(18,19,21,.55)), url(${fond})`,
       }}
     >
-      {loading && (
-        <div
-          role="status"
-          className="fixed right-4 top-4 z-10 rounded-full bg-black/60 px-4 py-2 text-xs"
-        >
-          Chargement…
-        </div>
-      )}
+     
       <Sidebar data={data} onSearch={loadCity} />
       <Main data={data} error={error} onSearch={loadCity} />
     </div>

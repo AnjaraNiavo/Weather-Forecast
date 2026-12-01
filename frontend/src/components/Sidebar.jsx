@@ -27,6 +27,10 @@ export default function Sidebar ({data,onSearch}){
     return (
 
         <aside className = "flex w-full shrink-0 flex-col gap-8 border-b border-white/20 bg-black/40 p-8 backdrop-blur-sm md:w-72 md:border-b-0 md:border-r">
+            <p className="text-xs leading-tight tracking-widest">
+            NATIONAL WEATHER
+            </p>
+
             {/* Recherche */}
             <form onSubmit={submit} className="flex items-center gap-2 border-b border-white/20 pb-2">
                 <input
@@ -42,20 +46,24 @@ export default function Sidebar ({data,onSearch}){
             </form>
             {c&&( 
                 <>
-                    {/*Température, humidité, vent */}
-                    <div>
-                        <p className = "text-5xl font-light">
-                            {c.current_temp}° <span className="text-2xl">+/- {c.temp_range}</span>
+
+                    {/*Texte en bas */}
+                    <div >
+                        <p className = "mb-2 text-base">
+                            {c.city}
                         </p>
-                        <p className = "mt-3 text-3xl font-light"> {c.humidity}%</p>
-                        <p className = "mt-1 text-xs">
-                            Humidité Vent: {c.wind_kmh} km/h {c.wind_direction}
+                        <p className = "text-xs leading-relaxed">
+                             La qualité de l'air est globalement acceptable. Les personnes sensibles peuvent
+                            ressentir de légers symptômes.
                         </p>
                     </div>
+                   
 
                     {/* Probabilité de pluie */}
                     <div className = "flex items-center justify-between">
+                        
                         <div className = "flex">
+                            
                             <span className = "h-5 w-5 rounded-full bg-red-500"/>
                             <span className = "-ml-1.5 h-5 w-5 rounded-full bg-orange-400"/>
                             <span className = "-ml-1.5 h-5 w-5 rounded-full bg-yellow-300"/>
@@ -76,16 +84,7 @@ export default function Sidebar ({data,onSearch}){
                             </svg>
                     </div>
 
-                                        {/*Texte en bas */}
-                    <div className = "mt-auto">
-                        <p className = "mb-2 text-base">
-                            {c.city}
-                        </p>
-                        <p className = "text-xs leading-relaxed">
-                             La qualité de l'air est globalement acceptable. Les personnes sensibles peuvent
-                            ressentir de légers symptômes.
-                        </p>
-                    </div>
+                    
                 
                 </>
             )}
