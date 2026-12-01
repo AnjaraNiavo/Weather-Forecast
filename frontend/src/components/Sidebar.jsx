@@ -53,8 +53,7 @@ export default function Sidebar ({data,onSearch}){
                             {c.city}
                         </p>
                         <p className = "text-xs leading-relaxed">
-                             La qualité de l'air est globalement acceptable. Les personnes sensibles peuvent
-                            ressentir de légers symptômes.
+                             {data.air_quality?.message ?? "Qualité de l'air indisponible pour cette ville."}
                         </p>
                     </div>
                    

@@ -27,6 +27,31 @@ COMPASS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
 
 JOURS = ['Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.', 'Dim.']
 
+AQI_LEVELS = {
+    1: ('Bon', "La qualité de l'air est bonne. Aucun risque pour la santé."),
+    2: ('Correct', "La qualité de l'air est globalement acceptable. Les personnes très sensibles peuvent ressentir de légers symptômes."),
+    3: ('Modéré', "Les personnes sensibles (asthme, enfants, personnes âgées) devraient limiter les efforts prolongés en extérieur."),
+    4: ('Mauvais', "L'air est mauvais. Évitez les efforts en extérieur, surtout si vous êtes sensible."),
+    5: ('Très mauvais', "L'air est très pollué. Restez à l'intérieur si possible."),
+}
+
+def get_air_quality(lat,lon):
+    try:
+        r =requests.get(f"{BASE_URL}air_pollution", params={'lat': lat, 'lon': lon, 'appid': os.getenv('OPENWEATHER_API_KEY')}, timeout=10)
+        if r.status_code != 200:
+            return None
+        item = r.json()['list'][0]
+        aqi = item['main']['aqi']
+        label, message = AQI_LEVELS.get(aqi, ('Inconnu', 'Données indisponibles.'))
+        return {
+            'aqi': aqi,
+            'label':label,
+            'message': message,
+            'pm2_5': item['components'].get('pm2_5'),
+        }
+    except (requests.RequestException,IndexError):
+        return None
+    
 def wmo_to_owm(code):
     """Convertit les codes météo Open-Meteo vers ceux d'OpenWeatherMap
     (pour que les icônes de React continuent de marcher)."""
@@ -151,6 +176,8 @@ def get_current_weather(city):
         'weather_code': d['weather'][0]['id'],
         'wind_speed': d['wind'].get('speed', 0),
         'wind_deg': d['wind'].get('deg', 0),
+        'lat': d['coord']['lat'],
+        'lon': d['coord']['lon'],
     }
 
 def get_day_range(lat,lon):
@@ -308,4 +335,5 @@ def forecast(request):
         },
          'details': {'hourly': hourly, 'daily': daily},
         'cities': get_nearby_weather(w['lat'], w['lon']),
+        'air_quality': get_air_quality(w['lat'], w['lon']),
     })
