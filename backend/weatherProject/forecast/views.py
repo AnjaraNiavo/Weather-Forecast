@@ -18,7 +18,7 @@ from collections import Counter
 API_KEY = os.environ.get('OPENWEATHER_API_KEY', '')
 BASE_URL = 'https://api.openweathermap.org/data/2.5/'
 # Adapte ce chemin à l'endroit réel de ton fichier CSV
-CSV_PATH = os.path.join(settings.BASE_DIR)
+CSV_PATH = settings.BASE_DIR / 'forecast' / 'weather.csv'
 TIMEZONE = pytz.timezone('Indian/Antananarivo')
 OPEN_METEO = 'https://api.open-meteo.com/v1/forecast'
 

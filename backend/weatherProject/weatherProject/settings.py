@@ -124,7 +124,6 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
 
 STATIC_URL = 'static/'
-BASE_DIR = 'E:/PROJET/Forecast/backend/weatherProject/forecast/weather.csv'
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field

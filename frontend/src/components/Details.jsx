@@ -7,6 +7,21 @@ const TABS = [
     {key:'humidity', label :'Humidité'},
 
 ]
+//Couleurs de la courbe selon l´onglet
+const COLORS = {
+  temp: { line: '#d89a13', fill: '#b3a43a' },
+  rain: { line: '#bfe0ff', fill: '#3b82f6' },
+  humidity: { line: '#1a4b79', fill: '#0e387c' },
+  wind: { line: '#efe6d2', fill: '#8b865a' },
+}
+
+// COuleur de cercle selon la température
+function tempState(t) {
+  if (t >= 32) return { bg: '#ef4444', text: '#ffffff' } // très chaud
+  if (t >= 27) return { bg: '#facc15', text: '#111827' } // un peu chaud
+  if (t >= 15) return { bg: '#22c55e', text: '#111827' } // normal
+  return { bg: '#3b82f6', text: '#ffffff' } // très froid
+}
 
 // Petite icône (emoji) selon le code météo
 function icon(code) {
@@ -36,6 +51,7 @@ export default function Details({data}){
     const [tab, setTab] = useState('temp')
     
     const c = data.current 
+    const state = tempState(c.current_temp)
     const {hourly, daily} = data.details
 
     if (hourly.length < 2){
@@ -71,6 +87,7 @@ export default function Details({data}){
     const area = `${line} L ${pts[pts.length - 1].x} 170 L ${pts[0].x} 170 Z`
 
     const tabLabel = TABS.find((t) => t.key === tab).label
+    const color = COLORS[tab]
     return (
     <div className="mt-4 w-full max-w-4xl space-y-3">
       <div className="grid gap-6 rounded-3xl bg-black/50 p-6 backdrop-blur-sm md:grid-cols-[260px_1fr]">
@@ -80,7 +97,12 @@ export default function Details({data}){
             <span className="text-5xl" aria-hidden="true">
               {icon(c.weather_code)}
             </span>
-            <span className="text-6xl font-light">{conv(c.current_temp)}</span>
+            <span
+              className="flex h-24 w-24 shrink-0 items-center justify-center rounded-full text-5xl font-light text-white-100"
+              style={{ backgroundColor: state.bg, color: state.text }}
+            >
+              {conv(c.current_temp)}
+            </span>
             <div className="flex gap-2 text-sm">
               <button
                 onClick={() => setUnit('C')}
@@ -134,13 +156,13 @@ export default function Details({data}){
 
           <svg viewBox="0 0 600 200" className="mt-2 w-full" role="img" aria-label={`Évolution : ${tabLabel}`}>
             <defs>
-              <linearGradient id="areaFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#b3a43a" stopOpacity="0.6" />
-                <stop offset="100%" stopColor="#b3a43a" stopOpacity="0" />
-              </linearGradient>
-            </defs>
-            <path d={area} fill="url(#areaFill)" />
-            <path d={line} fill="none" stroke="#efe6d2" strokeWidth="2.5" />
+            <linearGradient id="areaFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={color.fill} stopOpacity="0.6" />
+              <stop offset="100%" stopColor={color.fill} stopOpacity="0" />
+            </linearGradient>
+          </defs>
+            
+            <path d={line} fill="none" stroke={color.line} strokeWidth="2.5" />
             {pts.map((p, i) => (
               <g key={i}>
                 <text x={p.x} y={p.y - 12} textAnchor="middle" fontSize="13" fill="#e5e5e5">
