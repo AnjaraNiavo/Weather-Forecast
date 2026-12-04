@@ -1,7 +1,10 @@
-Django>=5.2,<5.3
-djangorestframework>=3.16,<4.0
-numpy
+Django
+djangorestframework
+django-cors-headers
 pandas
-pytz
-requests
 scikit-learn
+requests
+pytz
+numpy
+gunicorn
+whitenoise

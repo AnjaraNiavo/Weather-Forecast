@@ -14,10 +14,10 @@ from sklearn.preprocessing import LabelEncoder
 from concurrent.futures import ThreadPoolExecutor
 from collections import Counter
 
-# Clé : mets-la dans une variable d'environnement (OPENWEATHER_API_KEY)
+
 API_KEY = os.environ.get('OPENWEATHER_API_KEY', '')
 BASE_URL = 'https://api.openweathermap.org/data/2.5/'
-# Adapte ce chemin à l'endroit réel de ton fichier CSV
+
 CSV_PATH = settings.BASE_DIR / 'forecast' / 'weather.csv'
 TIMEZONE = pytz.timezone('Indian/Antananarivo')
 OPEN_METEO = 'https://api.open-meteo.com/v1/forecast'
@@ -34,6 +34,8 @@ AQI_LEVELS = {
     4: ('Mauvais', "L'air est mauvais. Évitez les efforts en extérieur, surtout si vous êtes sensible."),
     5: ('Très mauvais', "L'air est très pollué. Restez à l'intérieur si possible."),
 }
+
+print(f"OPENWEATHER_API_KEY: {'SET' if API_KEY else 'NOT SET'}")
 
 def get_air_quality(lat,lon):
     try:

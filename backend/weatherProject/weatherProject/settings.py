@@ -22,10 +22,10 @@ load_dotenv(BASE_DIR /'.env')
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-6hsy03_v_ngzdp2tqh%9nz1t85qdloyl@v8)1!37%jejda!4k_'
+SECRET_KEY =  os.environ.get('DJANGO_SECRET_KEY', 'django-insecure-6hsy03_v_ngzdp2tqh%9nz1t85qdloyl@v8)1!37%jejda!4k_')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.environ.get('DEBUG', 'False') == 'True'
 
 ALLOWED_HOSTS = []
 
@@ -55,9 +55,13 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
 ]
-CORS_ALLOWED_ORIGINS = ['http://localhost:5173',
-                        'http://127.0.0.1:5173']
+
+ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', '127.0.0.1').split(',')
+CORS_ALLOWED_ORIGINS = os.environ.get('CORS_ALLOWED_ORIGINS'
+                        'http://127.0.0.1:5173').split(',')
+
 ROOT_URLCONF = 'weatherProject.urls'
 
 TEMPLATES = [
