@@ -3,7 +3,9 @@ import fond from './assets/fond-foret.jpg'
 import Sidebar from './components/Sidebar'
 import Main from './components/Main'
 
-const API = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000/api/forecast/'
+const API = import.meta.env.VITE_API_URL ?? (
+  import.meta.env.PROD ? 'https://weather-forecast-api-bzjl.onrender.com/api/forecast/' 
+  : 'http://127.0.0.1:8000/api/forecast/')
 
 export default function App() {
   const [data, setData] = useState(null)
