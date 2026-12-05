@@ -27,9 +27,15 @@ SECRET_KEY =  os.environ.get('DJANGO_SECRET_KEY', 'django-insecure-6hsy03_v_ngzd
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get('DEBUG', 'False') == 'True'
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = ['127.0.0.1']
+RENDER_HOST = os.environ.get('RENDER_EXTERNAL_HOSTNAME')
+if RENDER_HOST:
+    ALLOWED_HOSTS.append(RENDER_HOST)
 
-
+CORS_ALLOWED_ORIGINS = ['http://127.0.0.1:5173']
+FRONTEND_HOST = os.environ.get('FRONTEND_HOST')
+if FRONTEND_HOST:
+    CORS_ALLOWED_ORIGINS.append(FRONTEND_HOST)
 # Application definition
 
 INSTALLED_APPS = [
@@ -44,7 +50,8 @@ INSTALLED_APPS = [
     'rest_framework',
 ]
 REST_FRAMEWORK = {
-    'DEFAULT_RENDERER_CLASSES': ['rest_framework.renderers.JSONRenderer'],
+    'DEFAULT_THROTTLE_CLASSES': ['rest_framework.throttling.AnonRateThrottle'],
+    'DEFAULT_THROTTLE_RATES': {'anon': '120/hour'},
 }
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
@@ -58,9 +65,7 @@ MIDDLEWARE = [
     'whitenoise.middleware.WhiteNoiseMiddleware',
 ]
 
-ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', '127.0.0.1').split(',')
-CORS_ALLOWED_ORIGINS = os.environ.get('CORS_ALLOWED_ORIGINS'
-                        ,'http://127.0.0.1:5173').split(',')
+
 
 ROOT_URLCONF = 'weatherProject.urls'
 
@@ -128,6 +133,7 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
 
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field

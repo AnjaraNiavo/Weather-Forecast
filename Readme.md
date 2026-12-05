@@ -120,7 +120,7 @@ cd frontend
 npm run dev
 ```
 
-- Frontend : http://localhost:5173
+- Frontend : http://127.0.0.1:5173
 - Backend : http://127.0.0.1:8000
 - API météo : http://127.0.0.1:8000/api/forecast/?city=Antananarivo
 

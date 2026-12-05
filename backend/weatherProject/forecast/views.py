@@ -13,7 +13,9 @@ from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import LabelEncoder
 from concurrent.futures import ThreadPoolExecutor
 from collections import Counter
+import joblib
 
+MODEL_PATH = settings.BASE_DIR / 'forecast' / 'models.joblib'
 
 API_KEY = os.environ.get('OPENWEATHER_API_KEY', '')
 BASE_URL = 'https://api.openweathermap.org/data/2.5/'
@@ -246,9 +248,20 @@ def get_nearby_weather(lat, lon, n=7):
 
 # ---------- Modèles ----------
 def load_models():
+    print('MODELES : load_models appelée', flush=True)
     if _cache:
+        print('MODELES : déjà en mémoire', flush=True)
         return _cache
+
+    if os.path.exists(MODEL_PATH):
+        print('MODELES : fichier trouvé, chargement', MODEL_PATH, flush=True)
+        _cache.update(joblib.load(MODEL_PATH))
+        return _cache
+
+    print('MODELES : pas de fichier, début de l\'entraînement', flush=True)
+    print('MODELES : lecture du CSV', CSV_PATH, flush=True)
     df = pd.read_csv(CSV_PATH).dropna().drop_duplicates()
+    print('MODELES : CSV lu,', len(df), 'lignes', flush=True)
 
     le = LabelEncoder()
     df['WindGustDir'] = le.fit_transform(df['WindGustDir'])
@@ -258,16 +271,21 @@ def load_models():
                 'Humidity', 'Pressure', 'Temp']
     X, y = df[features], df['RainTomorrow']
     Xtr, _, ytr, _ = train_test_split(X, y, test_size=0.2, random_state=42)
+
+    print('MODELES : entraînement du modèle de pluie...', flush=True)
     rain = RandomForestClassifier(n_estimators=100, random_state=42).fit(Xtr, ytr)
+    print('MODELES : modèle de pluie prêt', flush=True)
 
     def reg(col):
         Xr = df[col].values[:-1].reshape(-1, 1)
         yr = df[col].values[1:]
         return RandomForestRegressor(n_estimators=100, random_state=42).fit(Xr, yr)
 
+    print('MODELES : entraînement température et humidité...', flush=True)
     _cache.update(rain=rain, le=le, temp=reg('Temp'), hum=reg('Humidity'))
+    joblib.dump(dict(_cache), MODEL_PATH, compress=3)
+    print('MODELES : fichier enregistré ->', MODEL_PATH, flush=True)
     return _cache
-
 
 def predict_future(model, start, n=5):
     out, cur = [], start
