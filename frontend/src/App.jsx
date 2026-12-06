@@ -11,6 +11,7 @@ export default function App() {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [slow,setSlow] = useState(false)
 
   const loadCity = (city) => {
     setError('')
@@ -35,6 +36,14 @@ export default function App() {
     loadCity('Antananarivo')
   }, [])
 
+  useEffect(() => {
+    if (!loading) {
+      setSlow(false)
+      return
+    }
+    const t = setTimeout(() => setSlow(true), 4000)
+    return () => clearTimeout(t)
+  }, [loading])
   return (
     <div
       className="flex min-h-screen flex-col bg-cover bg-center text-white md:flex-row"

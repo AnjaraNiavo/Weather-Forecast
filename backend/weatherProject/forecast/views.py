@@ -222,7 +222,7 @@ def get_day_range(lat,lon):
     return round(min(temps)), round(max(temps))
 
 def get_nearby_weather(lat, lon, n=7):
-    """Météo des villes malgaches proches d'un point ."""
+    """Météo des villes malgaches proches d'un point (cache 10 min)."""
     key = (round(lat, 1), round(lon, 1))
     hit = _nearby_cache.get(key)
     if hit and time.time() - hit['time'] < 600:
@@ -237,20 +237,15 @@ def get_nearby_weather(lat, lon, n=7):
     if r.status_code != 200:
         return []
 
-    selected = [c for c in r.json().get('list', [])
-                if c.get('sys', {}).get('country') == 'MG'][:n]
-
-    with ThreadPoolExecutor(max_workers=7) as ex:
-        ranges = list(ex.map(
-            lambda c: get_day_range(c['coord']['lat'], c['coord']['lon']),
-            selected))
-
     out = []
-    for c, rng in zip(selected, ranges):
-        low, high = rng if rng else (round(c['main']['temp_min']),
-                                     round(c['main']['temp_max']))
+    for c in r.json().get('list', []):
+        if c.get('sys', {}).get('country') != 'MG':
+            continue
         out.append({'name': c['name'], 'temp': round(c['main']['temp']),
-                    'high': high, 'low': low})
+                    'high': round(c['main']['temp_max']),
+                    'low': round(c['main']['temp_min'])})
+        if len(out) == n:
+            break
 
     _nearby_cache[key] = {'time': time.time(), 'data': out}
     return out
@@ -311,16 +306,7 @@ def forecast(request):
     if not re.fullmatch(r"[\w\s'.,\-]{1,60}", city):
         return Response({'error': 'Nom de ville invalide', 'status': 400}, status=400)
 
-    details = get_forecast_details(w['lat'],w['lon'])
-    hourly,daily = [] , []
-
-    if details:
-        w['temp_min'], w['temp_max'] = details['range']
-        hourly = [{'label': 'Maintenant', 'temp': w['current_temp'],
-                   'rain': details['hourly'][0]['rain'],
-                   'wind': round(w['wind_speed'] * 3.6),
-                   'humidity': w['humidity']}] + details['hourly']
-        daily = details['daily']
+    
 
     m = load_models()
     compass = COMPASS[int((w['wind_deg'] % 360) / 22.5 + 0.5) % 16]
@@ -360,7 +346,7 @@ def forecast(request):
             'temperature': predict_future(m['temp'], w['current_temp']),
             'humidity': predict_future(m['hum'], w['humidity']),
         },
-         'details': {'hourly': hourly, 'daily': daily},
+         
         'cities': get_nearby_weather(w['lat'], w['lon']),
         'air_quality': get_air_quality(w['lat'], w['lon']),
     })

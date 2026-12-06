@@ -1,6 +1,6 @@
-from rest_framework.throttling import UserRateThrottle
+from rest_framework.throttling import SimpleRateThrottle
 
-class GLobalThrottle(SimpleRateThrottle):
+class GlobalThrottle(SimpleRateThrottle):
     #Limit le nombre total de requetes
     scope = 'global'
     
