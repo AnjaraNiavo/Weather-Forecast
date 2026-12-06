@@ -306,7 +306,9 @@ def forecast(request):
     if not re.fullmatch(r"[\w\s'.,\-]{1,60}", city):
         return Response({'error': 'Nom de ville invalide', 'status': 400}, status=400)
 
-    
+    w = get_current_weather(city)
+    if 'error' in w:
+        return Response(w, status=w['status'])
 
     m = load_models()
     compass = COMPASS[int((w['wind_deg'] % 360) / 22.5 + 0.5) % 16]

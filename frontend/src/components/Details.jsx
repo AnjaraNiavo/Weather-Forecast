@@ -47,31 +47,55 @@ function smooth(points){
     }
     return d
 }
-export default function Details({data}){
+export default function Details({ data }) {
     const [unit, setUnit] = useState('C')
     const [tab, setTab] = useState('temp')
-    
-    const c = data.current 
+    const [details, setDetails] = useState(null)
+    const [failed, setFailed] = useState(false)
+
+    const c = data.current
     const state = tempState(c.current_temp)
-    const {hourly, daily} = data.details
 
-    if (hourly.length < 2){
-        return <p className="mt-4 text-sm">Détails indisponible pour le moment</p>
+    // Les prévisions sont demandées par le navigateur du visiteur
+    useEffect(() => {
+      let cancelled = false
+      setDetails(null)
+      setFailed(false)
+      fetchDetails(c.lat, c.lon)
+        .then((d) => !cancelled && setDetails(d))
+        .catch(() => !cancelled && setFailed(true))
+      return () => {
+        cancelled = true
+      }
+    }, [c.lat, c.lon])
 
+    if (failed) {
+      return <p className="mt-4 text-sm">Détails indisponibles pour le moment.</p>
+    }
+    if (!details) {
+      return <p className="mt-4 text-sm">Chargement des détails…</p>
     }
 
-    // Conversion degrée en Farad
+    const { daily } = details
+    const hourly = [
+      {
+        label: 'Maintenant',
+        temp: c.current_temp,
+        rain: details.hourly[0].rain,
+        wind: Math.round(c.wind_kmh),
+        humidity: c.humidity,
+      },
+      ...details.hourly,
+    ]
+     // Conversion °C -> °F (uniquement pour les températures)
+    const conv = (t) => (unit === 'C' ? t : Math.round((t * 9) / 5 + 32))
 
-    const conv = (t) => (unit === 'C'? t:Math.round((t*9)) / 5 + 32)
-    
     const values = hourly.map((h) => {
-        if (tab === 'temp') return conv(h.temp)
-        if (tab === 'rain') return h.rain
-        if (tab === 'wind') return h.wind
-        return h.humidity
-
+      if (tab === 'temp') return conv(h.temp)
+      if (tab === 'rain') return h.rain
+      if (tab === 'wind') return h.wind
+      return h.humidity
     })
-
     const suffix = tab === 'temp' ? '°' : tab === 'wind' ? ' km/h' : '%'
 
     //Points de la courbe
