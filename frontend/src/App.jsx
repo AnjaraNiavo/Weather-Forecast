@@ -16,13 +16,16 @@ export default function App() {
     setError('')
     setLoading(true)
     fetch(`${API}?city=${encodeURIComponent(city)}`)
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.error) {
+        .then(async (r) => {
+        const d = await r.json()
+        if (r.status === 429) {
+          setError('Trop de requêtes, réessaie dans quelques minutes')
+        } else if (d.error) {
           setError(d.status === 404 ? 'Ville introuvable à Madagascar' : d.error)
         } else {
           setData(d)
         }
+      
       })
       .catch(() => setError('Impossible de joindre le serveur'))
       .finally(() => setLoading(false))

@@ -4,6 +4,7 @@ import requests
 import numpy as np
 import pandas as pd
 import pytz
+import re
 from datetime import datetime, timedelta
 from django.conf import settings
 from rest_framework.decorators import api_view
@@ -151,24 +152,29 @@ def weather_title(code):
 
 
 # ---------- OpenWeatherMap ----------
+_weather_cache = {}
+
+
 def get_current_weather(city):
     if ',' not in city:
         city = f"{city},MG"
 
+    key = city.lower()
+    hit = _weather_cache.get(key)
+    if hit and time.time() - hit['time'] < 600:
+        return hit['data']
+
     try:
-
-        r = requests.get(f"{BASE_URL}weather", params={'q': city, 'appid': API_KEY, 'units': 'metric'}, timeout=10)
-
+        r = requests.get(f"{BASE_URL}weather", params={
+            'q': city, 'appid': API_KEY, 'units': 'metric'}, timeout=10)
     except requests.RequestException:
-        return {'error':'Service météo indisponible','status': 500}
-
+        return {'error': 'Service météo indisponible', 'status': 503}
     if r.status_code != 200:
-       return {'error': r.json().get('message', 'Erreur API'), 'status': r.status_code}
+        return {'error': r.json().get('message', 'Erreur API'), 'status': r.status_code}
 
     d = r.json()
-
-    return {
-         'city': d['name'], 'country': d['sys']['country'],
+    result = {
+        'city': d['name'], 'country': d['sys']['country'],
         'lat': d['coord']['lat'], 'lon': d['coord']['lon'],
         'current_temp': round(d['main']['temp']),
         'feels_like': round(d['main']['feels_like']),
@@ -180,9 +186,12 @@ def get_current_weather(city):
         'weather_code': d['weather'][0]['id'],
         'wind_speed': d['wind'].get('speed', 0),
         'wind_deg': d['wind'].get('deg', 0),
-        'lat': d['coord']['lat'],
-        'lon': d['coord']['lon'],
     }
+
+    if len(_weather_cache) > 500:
+        _weather_cache.clear()
+    _weather_cache[key] = {'time': time.time(), 'data': result}
+    return result
 
 def get_day_range(lat,lon):
     """Min et max des 24 prochaines heures."""
@@ -298,11 +307,9 @@ def predict_future(model, start, n=5):
 # ---------- Vue API ----------
 @api_view(['GET'])
 def forecast(request):
-    city = request.GET.get('city', 'Antsirabe')
-    w = get_current_weather(city)
-    if 'error' in w:
-        return Response({'error': w['error'], 'status': w['status']},
-                        status=w['status'])
+    city = request.GET.get('city', 'Antananarivo').strip()
+    if not re.fullmatch(r"[\w\s'.,\-]{1,60}", city):
+        return Response({'error': 'Nom de ville invalide', 'status': 400}, status=400)
 
     details = get_forecast_details(w['lat'],w['lon'])
     hourly,daily = [] , []

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState , useEffect} from "react";
+import { fetchDetails } from "../openMeteo";
 
 const TABS = [
     {key:'temp', label :'Température'},

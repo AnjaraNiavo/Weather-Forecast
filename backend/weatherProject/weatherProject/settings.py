@@ -54,8 +54,15 @@ INSTALLED_APPS = [
     'rest_framework',
 ]
 REST_FRAMEWORK = {
-    'DEFAULT_THROTTLE_CLASSES': ['rest_framework.throttling.AnonRateThrottle'],
-    'DEFAULT_THROTTLE_RATES': {'anon': '120/hour'},
+    'DEFAULT_THROTTLE_CLASSES': [
+        'rest_framework.throttling.AnonRateThrottle',
+        'weatherProject.throttles.GlobalThrottle',
+    ],
+    'DEFAULT_THROTTLE_RATES': {
+        'anon': '100/hour', # Limité requetes par heure
+        'global': '600/hour',
+    },
+    'NUM_PROXIES': 1,
 }
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
